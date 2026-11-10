@@ -5217,27 +5217,55 @@ xcms_filter_feature_rt_rsd <- function(xcms.xcms, rt.shift = 5 ){
 #' Extract m/z–RT points for ggplot XIC
 #' @noRd
 .extract_xcms_xic_points <- function(xcms.filt) {
-  sps <- spectra(xcms.filt)
-  if (!length(sps)) {
-    return(data.frame(
-      rt = numeric(),
-      mz = numeric(),
-      intensity = numeric(),
-      stringsAsFactors = FALSE
-    ))
+  empty <- data.frame(
+    rt = numeric(),
+    mz = numeric(),
+    intensity = numeric(),
+    stringsAsFactors = FALSE
+  )
+  sps <- tryCatch(ProtGenerics::spectra(xcms.filt), error = function(e) NULL)
+  if (is.null(sps) || !length(sps)) {
+    return(empty)
   }
-  out <- lapply(sps, function(sp) {
-    mz_vals <- mz(sp)
-    if (!length(mz_vals)) {
-      return(NULL)
+  if (inherits(sps, "Spectra")) {
+    sps <- Spectra::filterMsLevel(sps, 1L)
+    if (!length(sps)) {
+      return(empty)
     }
-    data.frame(
-      rt = rep(rtime(sp), length(mz_vals)),
-      mz = mz_vals,
-      intensity = intensity(sp),
-      stringsAsFactors = FALSE
-    )
-  })
+    rt <- as.numeric(Spectra::rtime(sps))
+    pd <- as.list(Spectra::peaksData(
+      sps,
+      columns = c("mz", "intensity"),
+      f = factor(),
+      return.type = "list",
+      BPPARAM = BiocParallel::SerialParam()
+    ))
+    out <- lapply(seq_along(pd), function(i) {
+      x <- pd[[i]]
+      if (is.null(x) || !nrow(x)) {
+        return(NULL)
+      }
+      data.frame(
+        rt = rep(rt[[i]], nrow(x)),
+        mz = as.numeric(x[, "mz"]),
+        intensity = as.numeric(x[, "intensity"]),
+        stringsAsFactors = FALSE
+      )
+    })
+  } else {
+    out <- lapply(sps, function(sp) {
+      mz_vals <- mz(sp)
+      if (!length(mz_vals)) {
+        return(NULL)
+      }
+      data.frame(
+        rt = rep(rtime(sp), length(mz_vals)),
+        mz = mz_vals,
+        intensity = intensity(sp),
+        stringsAsFactors = FALSE
+      )
+    })
+  }
   pts <- do.call(rbind, out)
   if (is.null(pts) || !nrow(pts)) {
     return(data.frame(
