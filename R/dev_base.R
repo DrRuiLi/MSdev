@@ -109,7 +109,9 @@ setGeneric("open_dir",
                x <- dirname(x)
 
              }
-             shell (sprintf("open %s", shQuote(x)))
+             if (exists("shell", mode = "function")) {
+               shell(sprintf("open %s", shQuote(x)))
+             }
              return(x)
 
            })

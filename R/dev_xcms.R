@@ -1734,8 +1734,15 @@ get_xcms_feature_iso_connection <- function(xcms.xcms,
       dplyr::ungroup()%>%
       dplyr::group_by(from,closest.iso.count)%>%
       dplyr::slice_min(mz.error)%>%
-      dplyr::ungroup()%>%
-      dplyr::mutate(from = from.fid,to = to.fid)
+      dplyr::ungroup()
+    xcms.fdf <- xcms::featureDefinitions(xcms.xcms)
+    fids <- if ("feature_id" %in% colnames(xcms.fdf)) {
+      as.character(xcms.fdf$feature_id)
+    } else {
+      rownames(xcms.fdf)
+    }
+    fdf.iso.connect$from <- fids[fdf.iso.connect$from]
+    fdf.iso.connect$to <- fids[fdf.iso.connect$to]
 
   }
 
