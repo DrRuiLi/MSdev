@@ -433,9 +433,6 @@
 - [`xcms_get_dda_scan_stimulate()`](https://drruili.github.io/MSdev/reference/xcms_get_dda_scan_stimulate.md)
   : Stimulate DDA cycle and assign MS2 to feature
 
-- [`xcms_get_feature_isotope_label()`](https://drruili.github.io/MSdev/reference/xcms_get_feature_isotope_label.md)
-  : Xcms Get Feature Isotope Label (Deprecated)
-
 - [`xcms_get_feature_purity()`](https://drruili.github.io/MSdev/reference/xcms_get_feature_purity.md)
   : Store MS1 feature purity matrix in XcmsExperiment qdata
 
