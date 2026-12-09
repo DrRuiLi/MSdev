@@ -1891,25 +1891,6 @@ xcms_get_feature_traced_isotopologue <- function(xcms.xcms,
   return(xcms.xcms)
 }
 
-#' @title Xcms Get Feature Isotope Label (Deprecated)
-#' @description Deprecated wrapper of \code{xcms_get_feature_traced_isotopologue()}.
-#' @param xcms.xcms XCMSnExp object with isotopologue assignments.
-#' @param iso_ele Isotope element string (e.g., `"[13]C"`).
-#' @param ... Additional arguments.
-#' @return XCMSnExp object.
-#' @export
-xcms_get_feature_isotope_label <- function(xcms.xcms,
-                                           iso_ele = "[13]C",
-                                           ...){
-  .Deprecated("xcms_get_feature_traced_isotopologue",
-              package = "MSdev",
-              msg = "xcms_get_feature_isotope_label is deprecated. Use xcms_get_feature_traced_isotopologue().")
-  xcms_get_feature_traced_isotopologue(xcms.xcms = xcms.xcms,
-                                       iso_ele = iso_ele,
-                                       method = "untraced_compare",
-                                       ...)
-}
-
 
 get_xcms_isotopologues_report <- function(xcms.xcms){
 
