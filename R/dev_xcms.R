@@ -2035,8 +2035,7 @@ xcms_get_feature_ms1_candidate <- function(xcms.xcms ,
   dim(scorem) <- c(length(expSpec), length(refSpec))
   scorem[is.infinite(scorem) | is.na(scorem)] <- 0
   scores <- apply(scorem, 2L, max, na.rm = TRUE)
-  group <- paste0(refSpec$compound_id, "_", refSpec$adduct)
-  agg <- sapply(split(scores, group), max)
+  agg <- mean_f(scores, paste0(refSpec$compound_id, "_", refSpec$adduct))
   unname(agg[keys])
 }
 
@@ -3439,40 +3438,19 @@ chromPeaks_Sta <- function(xcms.xcms){
   )
 }
 
-#' @title Build xcms centWave roiList from mz/rt targets
-#' @description
-#' Construct a \code{roiList} accepted by \code{xcms::CentWaveParam(roiList = ...)}.
-#' Input a matrix/data.frame with columns \code{mz} and \code{rt} (seconds). For each
-#' target, \code{mzmin/mzmax} are calculated using ppm tolerance and the RT window
-#' \code{rtmin/rtmax} is mapped to scan indices.
+#' Retention-time centWave ROIs from mz/rt targets.
 #'
-#' Scan indices are computed per file from MS1 spectra, then expanded to the
-#' union range across files and \strong{clamped} to
-#' \code{[1, min(n_MS1)]} so one shared \code{roiList} stays valid for every
-#' file in \code{findChromPeaks()}. Unclamped unions can overflow shorter runs
-#' and raise \code{Error in scanrange} inside \code{.centWave_orig}.
+#' Each ROI is \code{mzmin}, \code{mzmax}, \code{rtmin}, and \code{rtmax} only.
+#' Scan indices and \code{length} are omitted so xcms 4.12.1 maps the retention
+#' time window inside each file. A finite \code{scmin}/\code{scmax} would skip
+#' that mapping.
 #'
-#' Note: \code{scmin}/\code{scmax} must be finite integer scan indices
-#' (not \code{c(0, Inf)}). \code{centWave} uses them in arithmetic
-#' (\code{N <- scmax - scmin + 1}) before clipping to each file's
-#' \code{length(scantime)}.
-#'
-#' @param mzrt matrix/data.frame with columns \code{mz} and \code{rt}.
-#' @param xcms.xcms \code{XCMSnExp}, \code{MsExperiment}, or \code{XcmsExperiment}
-#'   used to map RT to scan indices.
-#' @param ppm numeric, ppm tolerance for mz window.
-#' @param rt_tol numeric, RT tolerance in seconds.
-#' @param ion_mode optional integer 1 (positive) or 0 (negative). If NULL, inferred
-#'   from scan polarity; must be unique.
-#'
-#' @return list of ROI objects (each ROI is a list with \code{scmin, scmax, mzmin, mzmax, length, intensity}).
-#' @export
-get_xcms_roi_list <- function(mzrt,
-                              xcms.xcms,
-                              ppm = 10,
-                              rt_tol = 30,
-                              ion_mode = NULL) {
-
+#' @param mzrt matrix or data.frame with columns \code{mz} and \code{rt} (seconds).
+#' @param ppm m/z window in ppm.
+#' @param rt_tol retention-time window in seconds, applied as \code{rt +/- rt_tol}.
+#' @return list of ROI lists. Empty when no finite targets remain.
+#' @noRd
+.xcms_roi_list_from_mzrt <- function(mzrt, ppm = 10, rt_tol = 30) {
   if (is.null(mzrt) || length(mzrt) == 0) return(list())
   mzrt <- as.data.frame(mzrt, stringsAsFactors = FALSE)
   if (!all(c("mz", "rt") %in% colnames(mzrt))) {
@@ -3483,87 +3461,129 @@ get_xcms_roi_list <- function(mzrt,
   mzrt <- mzrt[is.finite(mzrt$mz) & is.finite(mzrt$rt), , drop = FALSE]
   if (!nrow(mzrt)) return(list())
 
-  fdat <- .get_xcms_scan_table(xcms.xcms)
-  if (is.null(fdat) || nrow(fdat) == 0) {
-    stop("xcms.xcms has empty scan table; cannot derive scan indices for roiList.")
-  }
-  need_cols <- c("fileIdx", "msLevel", "rtime", "polarity")
-  if (!all(need_cols %in% colnames(fdat))) {
-    stop("xcms.xcms scan table must contain columns: ", paste(need_cols, collapse = ", "), ".")
-  }
-
-  if (is.null(ion_mode)) {
-    ion_mode <- unique(as.integer(fdat$polarity[as.integer(fdat$msLevel) == 1L]))
-    ion_mode <- ion_mode[!is.na(ion_mode)]
-    if (length(ion_mode) != 1) {
-      stop("Cannot infer ion_mode (multiple polarities in MS1 scans). Provide ion_mode = 0/1.")
-    }
-  }
-  ion_mode <- as.integer(ion_mode)
-
-  files <- seq_len(.xcms_nfiles(xcms.xcms))
-  ms1_rt_by_file <- lapply(files, function(fi) {
-    idx <- which(
-      as.integer(fdat$fileIdx) == as.integer(fi) &
-        as.integer(fdat$msLevel) == 1L &
-        as.integer(fdat$polarity) == ion_mode
-    )
-    if (!length(idx)) return(NULL)
-    rt <- as.numeric(fdat$rtime[idx])
-    rt[order(rt)]
-  })
-  n_ms1 <- vapply(ms1_rt_by_file, function(x) {
-    if (is.null(x)) 0L else length(x)
-  }, integer(1))
-  if (!any(n_ms1 > 0L)) {
-    stop("No MS1 spectra found for ion_mode=", ion_mode, " while building roiList.")
-  }
-  min_n_ms1 <- min(n_ms1[n_ms1 > 0L])
-  if (length(unique(n_ms1[n_ms1 > 0L])) > 1L) {
-    message(sprintf(
-      "get_xcms_roi_list: MS1 scan counts differ across files (min=%d, max=%d); clamping ROI scmax to min.",
-      min_n_ms1, max(n_ms1)
-    ))
-  }
-
-  roi_list <- vector("list", length = nrow(mzrt))
-  kept <- logical(nrow(mzrt))
-
+  roi_list <- vector("list", nrow(mzrt))
   for (i in seq_len(nrow(mzrt))) {
     mz <- mzrt$mz[[i]]
     rt <- mzrt$rt[[i]]
-    mzmin <- mz - mz * ppm / 1e6
-    mzmax <- mz + mz * ppm / 1e6
-    rtmin <- rt - rt_tol
-    rtmax <- rt + rt_tol
-
-    scmins <- integer()
-    scmaxs <- integer()
-    for (fi in files) {
-      rts <- ms1_rt_by_file[[fi]]
-      if (is.null(rts)) next
-      in_rt <- which(rts >= rtmin & rts <= rtmax)
-      if (!length(in_rt)) next
-      scmins <- c(scmins, min(in_rt))
-      scmaxs <- c(scmaxs, max(in_rt))
-    }
-
-    if (!length(scmins)) next
-    scmin <- max(1L, as.integer(min(scmins)))
-    scmax <- min(as.integer(max(scmaxs)), as.integer(min_n_ms1))
-    if (!is.finite(scmin) || !is.finite(scmax) || scmax < scmin) next
     roi_list[[i]] <- list(
-      scmin = as.integer(scmin),
-      scmax = as.integer(scmax),
-      mzmin = as.numeric(mzmin),
-      mzmax = as.numeric(mzmax),
-      length = as.integer(scmax - scmin + 1L),
-      intensity = 0
+      mzmin = as.numeric(mz - mz * ppm / 1e6),
+      mzmax = as.numeric(mz + mz * ppm / 1e6),
+      rtmin = as.numeric(rt - rt_tol),
+      rtmax = as.numeric(rt + rt_tol)
     )
-    kept[[i]] <- TRUE
   }
+  roi_list
+}
 
-  roi_list[kept]
+#' Copy a centWave parameter and attach a retention-time roiList.
+#'
+#' \code{maxIso} and every other shared slot are copied. Only \code{roiList}
+#' is replaced.
+#'
+#' @noRd
+.centwave_param_with_roi <- function(param_obj, roiList) {
+  if (inherits(param_obj, "CentWavePredIsoParam")) {
+    cwp <- xcms::CentWavePredIsoParam()
+  } else if (inherits(param_obj, "CentWaveParam")) {
+    cwp <- xcms::CentWaveParam()
+  } else {
+    stop("findChromPeaks param must be CentWaveParam or CentWavePredIsoParam.")
+  }
+  for (slot_nm in intersect(methods::slotNames(cwp), methods::slotNames(param_obj))) {
+    if (identical(slot_nm, "roiList")) next
+    try({
+      methods::slot(cwp, slot_nm) <- methods::slot(param_obj, slot_nm)
+    }, silent = TRUE)
+  }
+  if ("roiList" %in% methods::slotNames(cwp)) cwp@roiList <- roiList
+  cwp
+}
+
+#' @title Targeted MS1 peak detection from mz/rt windows
+#' @description
+#' Build a centWave \code{roiList} from a table of \code{mz} and \code{rt}
+#' (seconds) and run \code{\link{xcmsProcessingMS1}}. Each ROI stores
+#' \code{mzmin}, \code{mzmax}, \code{rtmin}, and \code{rtmax}. xcms 4.12.1 maps
+#' those retention times to scan indices inside each file.
+#'
+#' This requires the local xcms 4.12.1 that accepts retention-time ROIs
+#' (\code{lirui_r462}, commit \code{c92a6a8}). Stock xcms 4.8.0 rejects an ROI
+#' that has no \code{scmin}/\code{scmax}.
+#'
+#' An empty target table returns \code{xcms.xcms} unchanged. An empty
+#' \code{roiList} would make centWave detect peaks without targets.
+#'
+#' @param xcms.xcms \code{XcmsExperiment} (or another object accepted by
+#'   \code{xcmsProcessingMS1}).
+#' @param mzrt matrix or data.frame with columns \code{mz} and \code{rt}.
+#' @param ppm numeric, ppm tolerance for the m/z window.
+#' @param rt_tol numeric, retention-time tolerance in seconds.
+#' @param ion_mode passed to \code{xcmsProcessingMS1}. \code{NA} asks that
+#'   function to infer a single polarity.
+#' @param xcms_param list with \code{findChromPeaks} (\code{CentWaveParam} or
+#'   \code{CentWavePredIsoParam}) and \code{groupChromPeaks}. \code{roiList} on
+#'   \code{findChromPeaks} is replaced. Other slots, including \code{maxIso},
+#'   are kept.
+#' @param adjustRT logical, passed to \code{xcmsProcessingMS1}.
+#' @param chromPeaks_fix_mz_ppm passed to \code{xcmsProcessingMS1}.
+#' @param mergeNeighboringPeaks logical. Default \code{FALSE}: the ROI already
+#'   bounds the search.
+#' @param BPPARAM BiocParallel backend passed to \code{xcmsProcessingMS1}.
+#' @param ... passed to \code{xcmsProcessingMS1}.
+#'
+#' @return The object returned by \code{xcmsProcessingMS1}, or \code{xcms.xcms}
+#'   when \code{mzrt} has no finite targets.
+#' @export
+xcmsProcessingMS1.targeted <- function(xcms.xcms,
+                                      mzrt,
+                                      ppm = 10,
+                                      rt_tol = 30,
+                                      ion_mode = NA,
+                                      xcms_param = list(
+                                        findChromPeaks = xcms::CentWaveParam(),
+                                        groupChromPeaks = xcms::PeakDensityParam(
+                                          sampleGroups = "A"
+                                        )
+                                      ),
+                                      adjustRT = TRUE,
+                                      chromPeaks_fix_mz_ppm = NULL,
+                                      mergeNeighboringPeaks = FALSE,
+                                      BPPARAM = BiocParallel::SnowParam(
+                                        workers = max(1L, floor(parallel::detectCores() / 3)),
+                                        progressbar = TRUE
+                                      ),
+                                      ...) {
+  roiList <- .xcms_roi_list_from_mzrt(mzrt, ppm = ppm, rt_tol = rt_tol)
+  if (!length(roiList)) {
+    message_with_time(
+      "xcmsProcessingMS1.targeted: no finite mz/rt targets; skip peak detection."
+    )
+    return(xcms.xcms)
+  }
+  if (is.null(xcms_param$findChromPeaks)) {
+    stop("xcms_param$findChromPeaks is missing.", call. = FALSE)
+  }
+  xcms_param$findChromPeaks <- .centwave_param_with_roi(
+    xcms_param$findChromPeaks,
+    roiList
+  )
+  dots <- list(...)
+  dots$mergeNeighboringPeaks <- NULL
+  do.call(
+    xcmsProcessingMS1,
+    c(
+      list(
+        xcms.xcms = xcms.xcms,
+        ion_mode = ion_mode,
+        xcms_param = xcms_param,
+        adjustRT = adjustRT,
+        chromPeaks_fix_mz_ppm = chromPeaks_fix_mz_ppm,
+        mergeNeighboringPeaks = mergeNeighboringPeaks,
+        BPPARAM = BPPARAM
+      ),
+      dots
+    )
+  )
 }
 
 
