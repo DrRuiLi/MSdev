@@ -90,7 +90,6 @@
 <url><loc>https://drruili.github.io/MSdev/reference/get_xcms_feature_EIC_similarity.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/get_xcms_feature_connect.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/get_xcms_feature_purity_matrix.html</loc></url>
-<url><loc>https://drruili.github.io/MSdev/reference/get_xcms_roi_list.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/getmsExpTime.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/ggplot_roc.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/ggplot_sum_patchwork.html</loc></url>
@@ -137,6 +136,7 @@
 <url><loc>https://drruili.github.io/MSdev/reference/vector2str.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/write.xlsx.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/xcmsProcessingMS1.html</loc></url>
+<url><loc>https://drruili.github.io/MSdev/reference/xcmsProcessingMS1.targeted.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/xcmsProcessingMSdev.DDA.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/xcms_extension_annotation.html</loc></url>
 <url><loc>https://drruili.github.io/MSdev/reference/xcms_extension_autotuner.html</loc></url>

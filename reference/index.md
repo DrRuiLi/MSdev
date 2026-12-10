@@ -245,9 +245,6 @@
 - [`get_xcms_feature_purity_matrix()`](https://drruili.github.io/MSdev/reference/get_xcms_feature_purity_matrix.md)
   : Compute MS1 purity matrix for xcms features
 
-- [`get_xcms_roi_list()`](https://drruili.github.io/MSdev/reference/get_xcms_roi_list.md)
-  : Build xcms centWave roiList from mz/rt targets
-
 - [`getmsExpTime()`](https://drruili.github.io/MSdev/reference/getmsExpTime.md)
   : getmsExpTime
 
@@ -376,6 +373,9 @@
 
 - [`xcmsProcessingMS1()`](https://drruili.github.io/MSdev/reference/xcmsProcessingMS1.md)
   : xcmsProcessingMS1
+
+- [`xcmsProcessingMS1.targeted()`](https://drruili.github.io/MSdev/reference/xcmsProcessingMS1.targeted.md)
+  : Targeted MS1 peak detection from mz/rt windows
 
 - [`xcmsProcessingMSdev.DDA()`](https://drruili.github.io/MSdev/reference/xcmsProcessingMSdev.DDA.md)
   : Process DDA data using xcms
