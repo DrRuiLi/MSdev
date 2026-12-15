@@ -336,6 +336,9 @@
 - [`plotly_Spectra()`](https://drruili.github.io/MSdev/reference/plotly_Spectra.md)
   : Create Interactive Plotly Mass Spectrum
 
+- [`plotly_Spectra_CE()`](https://drruili.github.io/MSdev/reference/plotly_Spectra_CE.md)
+  : Interactive spectra stacked by collision energy
+
 - [`plotly_Spectra_Ring_Artifact()`](https://drruili.github.io/MSdev/reference/plotly_Spectra_Ring_Artifact.md)
   : Interactive spectrum with click-locked reference peak
 
