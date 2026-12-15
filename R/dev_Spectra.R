@@ -30,8 +30,11 @@ annotateSpectra <- function(expSpec,refSpec){
   score <- mz.score*0.2 + rt.score*0.2 + sp.score*0.6
 
 
-    refSpecMatched <- refSpec[ceiling(which.max(score)/length(expSpec))]
-    score <- sp.score[which.max(score)]
+    pos <- which.max(score)
+    exp_i <- (pos - 1L) %% nrow(score) + 1L
+    ref_i <- (pos - 1L) %/% nrow(score) + 1L
+    refSpecMatched <- refSpec[ref_i]
+    score <- sp.score[exp_i, ref_i]
     to.return$ref.mz <- refSpecMatched$precursorMz
     to.return$ref.rt <- refSpecMatched$rtime
     to.return$score <- score
@@ -79,8 +82,11 @@ annotateSpectraMSdb <- function(expSpec,refSpec){
   score <- mz.score*0.2 + rt.score*0.2 + sp.score*0.6
 
 
-  refSpecMatched <- refSpec[ceiling(which.max(score)/length(expSpec))]
-  score <- sp.score[which.max(score)]
+  pos <- which.max(score)
+  exp_i <- (pos - 1L) %% nrow(score) + 1L
+  ref_i <- (pos - 1L) %/% nrow(score) + 1L
+  refSpecMatched <- refSpec[ref_i]
+  score <- sp.score[exp_i, ref_i]
   to.return$ref.mz <- refSpecMatched$precursorMz
   to.return$ref.rt <- refSpecMatched$rtime
   to.return$score <- score
@@ -693,6 +699,61 @@ plot_Spectra_CE<-function(sp,minProp = 0.3,ppm = 5){
 
 
 
+}
+
+
+#' Interactive spectra stacked by collision energy
+#'
+#' Plotly twin of \code{plot_Spectra_CE}. One stem trace per collision energy.
+#' Hover shows m/z and intensity. Not exported, matching \code{plot_Spectra_CE}.
+#'
+#' @param sp A \code{Spectra} object.
+#' @param minProp Passed to \code{combineSpectra_groupby_ce}.
+#' @param ppm Passed to \code{combineSpectra_groupby_ce}.
+#' @return A plotly object.
+plotly_Spectra_CE <- function(sp, minProp = 0.3, ppm = 5) {
+  if (!length(sp)) return(plotly::plotly_empty())
+  sp <- combineSpectra_groupby_ce(sp, minProp = minProp, ppm = ppm)
+  if (inherits(sp, "Spectra")) {
+    sp <- tryCatch(
+      Spectra::applyProcessing(sp, BPPARAM = BiocParallel::SerialParam()),
+      error = function(e) sp
+    )
+  }
+  sp.data <- get_Spectra_data(sp)
+  if (!nrow(sp.data) || !all(c("mz", "intensity", "collisionEnergy") %in% colnames(sp.data))) {
+    return(plotly::plotly_empty())
+  }
+  p <- plotly::plot_ly()
+  ces <- unique(sp.data$collisionEnergy)
+  ces <- ces[!is.na(ces)]
+  for (ce in ces) {
+    d <- sp.data[sp.data$collisionEnergy == ce, , drop = FALSE]
+    if (!nrow(d)) next
+    x <- as.vector(rbind(d$mz, d$mz, NA_real_))
+    y <- as.vector(rbind(rep(0, nrow(d)), d$intensity, NA_real_))
+    hover <- as.vector(rbind(
+      rep("", nrow(d)),
+      sprintf("m/z %.4f<br>intensity %.4g<br>CE %s", d$mz, d$intensity, ce),
+      rep("", nrow(d))
+    ))
+    p <- plotly::add_trace(
+      p,
+      x = x,
+      y = y,
+      text = hover,
+      type = "scatter",
+      mode = "lines",
+      name = paste0("CE ", ce),
+      hovertemplate = "%{text}<extra></extra>",
+      line = list(width = 1)
+    )
+  }
+  plotly::layout(
+    p,
+    xaxis = list(title = "m/z"),
+    yaxis = list(title = "Intensity", rangemode = "tozero")
+  )
 }
 
 

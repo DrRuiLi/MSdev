@@ -132,7 +132,7 @@ show_vis_icon <- function(icon_code = paste0("f",num2str(1:900)),
                           type = c("FontAwesome","Ionicons")){
 
   type <- match.arg(type)
-  n.row <- sqrt(length(icon_code))%>%ceiling()
+  n.row <- ceiling(sqrt(length(icon_code)))
 
   vis.v <- igraph::vertex(icon_code)
   vis.v$x <- rep(x = 1:n.row,

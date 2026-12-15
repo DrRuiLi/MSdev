@@ -917,12 +917,10 @@ adjustFeatureByIS <-function(object,to.adjust = "featureRaw"){
                                 pull(feature_id),]%>%
       apply(1,function(x){x/mean(x,na.rm = T)})%>%
       apply(1,mean)
-    feature.matrix.pos <-feature.matrix[features%>%
-                                          dplyr::filter(ion_mode == "positive")%>%
-                                          pull(feature_id),]%>%
-      t%>%
-      `/`(is.norm)%>%
-      t
+    feature.matrix.pos <- feature.matrix[features %>%
+                                          dplyr::filter(ion_mode == "positive") %>%
+                                          pull(feature_id), , drop = FALSE]
+    feature.matrix.pos <- t(t(feature.matrix.pos) / is.norm)
 
     }
   {### neg
@@ -933,12 +931,10 @@ adjustFeatureByIS <-function(object,to.adjust = "featureRaw"){
                                 pull(feature_id),]%>%
       apply(1,function(x){x/mean(x,na.rm = T)})%>%
       apply(1,mean)
-    feature.matrix.neg <-feature.matrix[features%>%
-                                          dplyr::filter(ion_mode == "negative")%>%
-                                          pull(feature_id),]%>%
-      t%>%
-      `/`(is.norm)%>%
-      t
+    feature.matrix.neg <- feature.matrix[features %>%
+                                          dplyr::filter(ion_mode == "negative") %>%
+                                          pull(feature_id), , drop = FALSE]
+    feature.matrix.neg <- t(t(feature.matrix.neg) / is.norm)
 
   }
   feature.matrix <- rbind(feature.matrix.neg,feature.matrix.pos)[features$feature_id,sample.info$sample.name]
